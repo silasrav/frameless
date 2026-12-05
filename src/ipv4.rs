@@ -172,3 +172,213 @@ impl<'a> Ipv4Packet<'a> {
         self.dst_ip
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_minimal_packet() {
+        let buf = [
+            0x45, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x14, // Total Length: 20 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf).unwrap();
+
+        let test_version = packet.version();
+        let test_ihl = packet.ihl();
+        let test_dspc_ecn = packet.dscp_ecn();
+        let test_total_len = packet.total_len();
+        let test_identification = packet.identification();
+        let test_flags = packet.flags();
+        let test_fragment_offset = packet.fragment_offset();
+        let test_ttl = packet.ttl();
+        let test_protocol = packet.protocol();
+        let test_checksum = packet.checksum();
+        let test_src_ip = packet.src_ip();
+        let test_dst_ip = packet.dst_ip();
+        let test_options = packet.options();
+        let test_payload = packet.payload();
+
+        assert_eq!(test_version, 4);
+        assert_eq!(test_ihl, 5);
+        assert_eq!(test_dspc_ecn, 0);
+        assert_eq!(test_total_len, 20);
+        assert_eq!(test_identification, 0x01);
+        assert_eq!(test_flags, 2);
+        assert_eq!(test_fragment_offset, 0);
+        assert_eq!(test_ttl, 64);
+        assert_eq!(test_protocol, IpProtocol::Udp);
+        assert_eq!(test_checksum, 0xB6AA);
+        assert_eq!(test_src_ip, [0xC0, 0x00, 0x02, 0x01]);
+        assert_eq!(test_dst_ip, [0xC0, 0x00, 0x02, 0x02]);
+        assert_eq!(test_options, [].as_slice());
+        assert_eq!(test_payload, [].as_slice());
+    }
+
+    #[test]
+    fn valid_options_and_ignore_padding() {
+        let buf = [
+            0x46, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x1A, // Total Length: 20 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+            0xDE, 0xAD, 0xBE, 0xEF, // 4 Option bytes
+            0xCA, 0xFE, 0x00, 0x00, // 2 Payload bytes, 2 Padding bytes
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf).unwrap();
+
+        let test_version = packet.version();
+        let test_ihl = packet.ihl();
+        let test_dspc_ecn = packet.dscp_ecn();
+        let test_total_len = packet.total_len();
+        let test_identification = packet.identification();
+        let test_flags = packet.flags();
+        let test_fragment_offset = packet.fragment_offset();
+        let test_ttl = packet.ttl();
+        let test_protocol = packet.protocol();
+        let test_checksum = packet.checksum();
+        let test_src_ip = packet.src_ip();
+        let test_dst_ip = packet.dst_ip();
+        let test_options = packet.options();
+        let test_payload = packet.payload();
+
+        assert_eq!(test_version, 4);
+        assert_eq!(test_ihl, 6);
+        assert_eq!(test_dspc_ecn, 0);
+        assert_eq!(test_total_len, 26);
+        assert_eq!(test_identification, 0x01);
+        assert_eq!(test_flags, 2);
+        assert_eq!(test_fragment_offset, 0);
+        assert_eq!(test_ttl, 64);
+        assert_eq!(test_protocol, IpProtocol::Udp);
+        assert_eq!(test_checksum, 0xB6AA);
+        assert_eq!(test_src_ip, [0xC0, 0x00, 0x02, 0x01]);
+        assert_eq!(test_dst_ip, [0xC0, 0x00, 0x02, 0x02]);
+        assert_eq!(test_options, [0xDE, 0xAD, 0xBE, 0xEF].as_slice());
+        assert_eq!(test_payload, [0xCA, 0xFE].as_slice());
+    }
+
+    #[test]
+    fn invalid_version() {
+        let buf = [
+            0x65, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x1A, // Total Length: 20 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+            0xDE, 0xAD, 0xBE, 0xEF, // 4 Option bytes
+            0xCA, 0xFE, 0x00, 0x00, // 2 Payload bytes, 2 Padding bytes
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf);
+        assert_eq!(
+            packet,
+            Err(ParseError::Malformed {
+                layer: Layer::IPv4,
+                offset: 0,
+                reason: InvalidReason::UnsupportedVersion(6)
+            })
+        );
+    }
+    #[test]
+    fn header_length_too_small() {
+        let buf = [
+            0x43, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x1A, // Total Length: 20 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+            0xDE, 0xAD, 0xBE, 0xEF, // 4 Option bytes
+            0xCA, 0xFE, 0x00, 0x00, // 2 Payload bytes, 2 Padding bytes
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf);
+        assert_eq!(
+            packet,
+            Err(ParseError::Malformed {
+                layer: Layer::IPv4,
+                offset: 0,
+                reason: InvalidReason::InvalidHeaderLength(3)
+            })
+        );
+    }
+
+    #[test]
+    fn total_length_too_small() {
+        let buf = [
+            0x45, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x0C, // Total Length: 12 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+            0xDE, 0xAD, 0xBE, 0xEF, // 4 Option bytes
+            0xCA, 0xFE, 0x00, 0x00, // 2 Payload bytes, 2 Padding bytes
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf);
+        assert_eq!(
+            packet,
+            Err(ParseError::Malformed {
+                layer: Layer::IPv4,
+                offset: 2,
+                reason: InvalidReason::TotalLengthTooSmall {
+                    total: 12,
+                    header: 20
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn incomplete_packet() {
+        let buf = [
+            0x45, 0x00, // Version (4), IHL (5 -> 20 bytes), DSCP/ECN (0)
+            0x00, 0x1E, // Total Length: 12 bytes
+            0x00, 0x01, // Identification: 1
+            0x40, 0x00, // Flags: Don't Fragment (DF=1), Fragment Offset: 0
+            0x40, 0x11, // TTL: 64, Protocol: 17 Udp
+            0xB6, 0xAA, // Header Checksum
+            0xC0, 0x00, 0x02, 0x01, // Source IP: 192.0.2.1 (TEST-NET-1)
+            0xC0, 0x00, 0x02, 0x02, // Destination IP: 192.0.2.2 (TEST-NET-1)
+            0xDE, 0xAD, 0xBE, 0xEF, // 4 Option bytes
+        ]
+        .as_slice();
+
+        let packet = Ipv4Packet::parse(buf);
+        assert_eq!(
+            packet,
+            Err(ParseError::Incomplete {
+                offset: 20,
+                needed: 10,
+                available: 4
+            })
+        );
+    }
+}
